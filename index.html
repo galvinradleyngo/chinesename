@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chinese Name Generator</title>
+    
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Load Canvas Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
+    
+    <style>
+        /* Custom animations */
+        @keyframes fadeInZoom {
+            0% { opacity: 0; transform: scale(0.95); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+        @keyframes slideInRight {
+            0% { opacity: 0; transform: translateX(2rem); }
+            100% { opacity: 1; transform: translateX(0); }
+        }
+        .fade-in-zoom { animation: fadeInZoom 0.5s ease-out forwards; }
+        .slide-in-right { animation: slideInRight 0.3s ease-out forwards; }
+        
+        .animate-spin { animation: spin 1s linear infinite; }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+        
+        @keyframes ping { 75%, 100% { transform: scale(2); opacity: 0; } }
+        .animate-ping { animation: ping 1s cubic-bezier(0, 0, 0.2, 1) infinite; }
+        
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-12px); }
+            100% { transform: translateY(0px); }
+        }
+        .animate-float { animation: float 4s ease-in-out infinite; }
+
+        .stagger-1 { animation: slideInRight 0.5s ease-out 0.2s both; }
+        .stagger-2 { animation: slideInRight 0.5s ease-out 0.4s both; }
+        .stagger-3 { animation: slideInRight 0.5s ease-out 0.6s both; }
+    </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-orange-50 via-red-50 to-rose-100 flex items-center justify-center p-4 md:p-8 font-sans text-gray-800">
+
+    <!-- Decorative Elements -->
+    <div class="fixed top-0 left-0 w-full h-2 bg-gradient-to-r from-red-500 via-orange-400 to-yellow-500 z-50"></div>
+    
+    <!-- Main Application Container -->
+    <div class="max-w-2xl w-full bg-white/80 backdrop-blur-md rounded-3xl shadow-2xl overflow-hidden border border-red-100 relative" id="app-container">
+        <!-- Content will be injected here by JavaScript -->
+    </div>
+
+    <script>
+        // --- Configuration & State ---
+        let state = {
+            step: 0,
+            answers: {},
+            userName: '',
+            loading: false,
+            result: null,
+            error: null,
+            audioPlaying: false
+        };
+
+        const questions = [
+            {
+                id: 'q1',
+                title: "What type of energy resonates with you most?",
+                subtitle: "This helps determine the Yin or Yang balance of your name.",
+                options: [
+                    { label: "Soft, graceful, and intuitive (Yin)", value: "Feminine/Yin", icon: "moon" },
+                    { label: "Strong, bold, and active (Yang)", value: "Masculine/Yang", icon: "sun" },
+                    { label: "Balanced, neutral, and adaptable", value: "Neutral/Balanced", icon: "wind" }
+                ]
+            },
+            {
+                id: 'q2',
+                title: "Which of the Five Elements do you feel closest to?",
+                subtitle: "Wuxing (Five Elements) deeply influences character selection.",
+                options: [
+                    { label: "Wood (Growth, Kindness, Creativity)", value: "Wood", icon: "leaf" },
+                    { label: "Fire (Passion, Energy, Joy)", value: "Fire", icon: "flame" },
+                    { label: "Earth (Stability, Honesty, Nurturing)", value: "Earth", icon: "mountain" },
+                    { label: "Metal (Strength, Justice, Clarity)", value: "Metal", icon: "shield" },
+                    { label: "Water (Wisdom, Flexibility, Calm)", value: "Water", icon: "droplets" }
+                ]
+            },
+            {
+                id: 'q3',
+                title: "What is your greatest core virtue or aspiration?",
+                subtitle: "Chinese names often reflect parents' wishes or personal ideals.",
+                options: [
+                    { label: "Wisdom & Intelligence", value: "Wisdom", icon: "brain" },
+                    { label: "Courage & Bravery", value: "Courage", icon: "shield" },
+                    { label: "Peace & Harmony", value: "Peace", icon: "bird" },
+                    { label: "Prosperity & Success", value: "Prosperity", icon: "coins" },
+                    { label: "Love & Kindness", value: "Love", icon: "heart" }
+                ]
+            },
+            {
+                id: 'q4',
+                title: "Which scenery brings you the most peace?",
+                subtitle: "Nature and poetry often inspire beautiful given names.",
+                options: [
+                    { label: "A crisp Spring morning", value: "Spring Morning", icon: "sunrise" },
+                    { label: "A bright Summer noon", value: "Summer Noon", icon: "sun" },
+                    { label: "A golden Autumn evening", value: "Autumn Evening", icon: "sunset" },
+                    { label: "A quiet Winter night", value: "Winter Night", icon: "moon" }
+                ]
+            }
+        ];
+
+        // --- Offline Database ---
+        const nameData = {
+            surnames: [
+                { char: "李", pinyin: "Lǐ", meaning: "Plum tree; representing endurance and beauty." },
+                { char: "王", pinyin: "Wáng", meaning: "King; symbolizing leadership and authority." },
+                { char: "张", pinyin: "Zhāng", meaning: "To stretch a bow; signifying strength and readiness." },
+                { char: "林", pinyin: "Lín", meaning: "Forest; representing growth, nature, and community." },
+                { char: "陈", pinyin: "Chén", meaning: "To exhibit/ancient; denoting history and steadfastness." },
+                { char: "赵", pinyin: "Zhào", meaning: "Ancient state; representing heritage and speed." },
+                { char: "周", pinyin: "Zhōu", meaning: "Complete/encircling; representing thoroughness and eternity." },
+                { char: "吴", pinyin: "Wú", meaning: "Loud/god-like; an ancient state associated with power." }
+            ],
+            elements: {
+                "Wood": [
+                    { char: "柏", pinyin: "Bǎi", meaning: "Cypress tree, resilient and evergreen" },
+                    { char: "荣", pinyin: "Róng", meaning: "Glory, honor, flourishing" }
+                ],
+                "Fire": [
+                    { char: "炎", pinyin: "Yán", meaning: "Blazing fire, passionate and bright" },
+                    { char: "灿", pinyin: "Càn", meaning: "Glorious, bright, resplendent" }
+                ],
+                "Earth": [
+                    { char: "坤", pinyin: "Kūn", meaning: "Earth, receptive, yielding yet firm" },
+                    { char: "坚", pinyin: "Jiān", meaning: "Strong, solid, unwavering" }
+                ],
+                "Metal": [
+                    { char: "锋", pinyin: "Fēng", meaning: "Sharp edge of a sword, cutting-edge" },
+                    { char: "锦", pinyin: "Jǐn", meaning: "Brocade, beautiful, bright and elegant" }
+                ],
+                "Water": [
+                    { char: "泽", pinyin: "Zé", meaning: "Pool, brilliance, grace and benevolence" },
+                    { char: "浩", pinyin: "Hào", meaning: "Vast, great, like the endless ocean" }
+                ]
+            },
+            virtues: {
+                "Wisdom": [
+                    { char: "智", pinyin: "Zhì", meaning: "Wisdom, intellect, sagacity" },
+                    { char: "慧", pinyin: "Huì", meaning: "Intelligent, bright, clever" }
+                ],
+                "Courage": [
+                    { char: "勇", pinyin: "Yǒng", meaning: "Brave, courageous, fierce" },
+                    { char: "毅", pinyin: "Yì", meaning: "Resolute, firm, persistent" }
+                ],
+                "Peace": [
+                    { char: "宁", pinyin: "Níng", meaning: "Peaceful, tranquil, serene" },
+                    { char: "和", pinyin: "Hé", meaning: "Harmonious, gentle, kind" }
+                ],
+                "Prosperity": [
+                    { char: "达", pinyin: "Dá", meaning: "To attain, eminent, prosperous" },
+                    { char: "昌", pinyin: "Chāng", meaning: "Prosperous, flourishing, abundant" }
+                ],
+                "Love": [
+                    { char: "仁", pinyin: "Rén", meaning: "Benevolence, humanity, love" },
+                    { char: "慈", pinyin: "Cí", meaning: "Compassionate, gentle, loving" }
+                ]
+            },
+            scenery: {
+                "Spring Morning": [
+                    { char: "晨", pinyin: "Chén", meaning: "Morning, dawn, new beginnings" },
+                    { char: "春", pinyin: "Chūn", meaning: "Spring, joyous, full of life" }
+                ],
+                "Summer Noon": [
+                    { char: "阳", pinyin: "Yáng", meaning: "Sun, masculine energy, bright" },
+                    { char: "夏", pinyin: "Xià", meaning: "Summer, grand, vibrant" }
+                ],
+                "Autumn Evening": [
+                    { char: "秋", pinyin: "Qiū", meaning: "Autumn, harvest, mature" },
+                    { char: "晚", pinyin: "Wǎn", meaning: "Evening, peaceful, gentle" }
+                ],
+                "Winter Night": [
+                    { char: "雪", pinyin: "Xuě", meaning: "Snow, pure, noble" },
+                    { char: "夜", pinyin: "Yè", meaning: "Night, mysterious, quiet" }
+                ]
+            },
+            energies: {
+                "Feminine/Yin": [
+                    { char: "婉", pinyin: "Wǎn", meaning: "Graceful, gentle, elegant" },
+                    { char: "静", pinyin: "Jìng", meaning: "Quiet, still, peaceful" }
+                ],
+                "Masculine/Yang": [
+                    { char: "伟", pinyin: "Wěi", meaning: "Great, robust, magnificent" },
+                    { char: "强", pinyin: "Qiáng", meaning: "Strong, powerful, capable" }
+                ],
+                "Neutral/Balanced": [
+                    { char: "安", pinyin: "Ān", meaning: "Safe, secure, calm" },
+                    { char: "平", pinyin: "Píng", meaning: "Flat, level, equal, peaceful" }
+                ]
+            }
+        };
+
+        // --- State Management ---
+        function updateUserName(value) {
+            state.userName = value;
+        }
+
+        function setStep(newStep) {
+            state.step = newStep;
+            render();
+            if (state.step === questions.length + 1) {
+                generateName();
+            }
+        }
+
+        function handleAnswer(questionId, value) {
+            state.answers[questionId] = value;
+            if (state.step <= questions.length) {
+                setStep(state.step + 1);
+            }
+        }
+
+        function reset() {
+            state.step = 0;
+            state.answers = {};
+            state.userName = '';
+            state.result = null;
+            state.error = null;
+            state.audioPlaying = false;
+            render();
+        }
+
+        // --- Core Logic ---
+        function fireConfetti() {
+            var duration = 3 * 1000;
+            var end = Date.now() + duration;
+
+            (function frame() {
+                // Launch red and gold confetti from left and right edges
+                confetti({
+                    particleCount: 5,
+                    angle: 60,
+                    spread: 55,
+                    origin: { x: 0, y: 0.6 },
+                    colors: ['#ef4444', '#f59e0b', '#fbbf24'] 
+                });
+                confetti({
+                    particleCount: 5,
+                    angle: 120,
+                    spread: 55,
+                    origin: { x: 1, y: 0.6 },
+                    colors: ['#ef4444', '#f59e0b', '#fbbf24']
+                });
+
+                if (Date.now() < end) {
+                    requestAnimationFrame(frame);
+                }
+            }());
+        }
+
+        function generateName() {
+            state.loading = true;
+            state.error = null;
+            render();
+
+            // Simulate the mysticism with a short delay to keep the fun UI!
+            setTimeout(() => {
+                try {
+                    // 1. Pick a Surname (pseudo-randomly based on English name, or pure random)
+                    let seed = Math.floor(Math.random() * 1000);
+                    if (state.userName) {
+                        seed = state.userName.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+                    }
+                    const surnameObj = nameData.surnames[seed % nameData.surnames.length];
+
+                    // 2. Pick First Given Name Character (from Energy or Element)
+                    const q1Choices = nameData.energies[state.answers.q1] || nameData.energies["Neutral/Balanced"];
+                    const q2Choices = nameData.elements[state.answers.q2] || nameData.elements["Wood"];
+                    const pool1 = [...q1Choices, ...q2Choices];
+                    const char1Obj = pool1[Math.floor(Math.random() * pool1.length)];
+
+                    // 3. Pick Second Given Name Character (from Virtue or Scenery)
+                    const q3Choices = nameData.virtues[state.answers.q3] || nameData.virtues["Wisdom"];
+                    const q4Choices = nameData.scenery[state.answers.q4] || nameData.scenery["Spring Morning"];
+                    const pool2 = [...q3Choices, ...q4Choices];
+                    
+                    let char2Obj = pool2[Math.floor(Math.random() * pool2.length)];
+                    // Ensure we don't accidentally pick the same character twice
+                    while(char2Obj.char === char1Obj.char) {
+                        char2Obj = pool2[Math.floor(Math.random() * pool2.length)];
+                    }
+
+                    // 4. Construct the Meaning
+                    const overallMeaning = `Like a ${char1Obj.meaning.split(',')[0].toLowerCase()} guided by the spirit of being ${char2Obj.meaning.split(',')[0].toLowerCase()}, this name invokes a harmony of your elements. Rooted in the heritage of ${surnameObj.char} (${surnameObj.meaning.split(';')[0].toLowerCase()}), it beautifully reflects your inner energy.`;
+
+                    // 5. Build Result Object
+                    state.result = {
+                        surname: surnameObj.char,
+                        givenName: char1Obj.char + char2Obj.char,
+                        characters: surnameObj.char + char1Obj.char + char2Obj.char,
+                        pinyin: surnameObj.pinyin + ' ' + char1Obj.pinyin + char2Obj.pinyin.toLowerCase(),
+                        surnameMeaning: surnameObj.meaning,
+                        givenNameMeaning: `Combines '${char1Obj.char}' (${char1Obj.meaning.toLowerCase()}) and '${char2Obj.char}' (${char2Obj.meaning.toLowerCase()}).`,
+                        overallMeaning: overallMeaning
+                    };
+
+                    state.loading = false;
+                    fireConfetti();
+                    state.step = questions.length + 2;
+                    render();
+                } catch (err) {
+                    console.error("Local generation error:", err);
+                    state.error = "The mystical forces were interrupted. Please try again.";
+                    state.loading = false;
+                    render();
+                }
+            }, 2500); // 2.5 second dramatic pause
+        }
+
+        function playAudio() {
+            if (state.audioPlaying || !state.result?.characters) return;
+            
+            if ('speechSynthesis' in window) {
+                state.audioPlaying = true;
+                render();
+                
+                const utterance = new SpeechSynthesisUtterance(state.result.characters);
+                utterance.lang = 'zh-CN';
+                utterance.rate = 0.8;
+                
+                utterance.onend = () => { state.audioPlaying = false; render(); };
+                utterance.onerror = () => { state.audioPlaying = false; render(); };
+                
+                window.speechSynthesis.speak(utterance);
+            } else {
+                alert("Audio playback is not supported in this browser.");
+            }
+        }
+
+        // --- UI Rendering ---
+        function render() {
+            const container = document.getElementById('app-container');
+            let html = '';
+
+            if (state.step === 0) {
+                html = `
+                    <div class="p-10 text-center fade-in-zoom">
+                        <div class="w-20 h-20 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-inner">
+                            <i data-lucide="sparkles" class="w-10 h-10"></i>
+                        </div>
+                        <h1 class="text-4xl font-bold mb-4 text-red-900 tracking-tight">Discover Your<br/>Chinese Name</h1>
+                        <p class="text-gray-600 mb-6 text-lg max-w-md mx-auto leading-relaxed">
+                            Answer four simple questions to reveal a beautifully crafted, authentic Chinese name that reflects your unique spirit, elements, and aspirations.
+                        </p>
+                        <input 
+                            type="text" 
+                            placeholder="Your English Name (Optional)" 
+                            value="${state.userName}"
+                            oninput="updateUserName(this.value)"
+                            class="w-full max-w-xs mx-auto block mb-8 px-4 py-3 rounded-xl border-2 border-red-100 focus:border-red-400 focus:ring focus:ring-red-100 outline-none transition-all text-center text-lg text-gray-700 placeholder-gray-400"
+                        />
+                        <button 
+                            onclick="setStep(1)"
+                            class="bg-red-600 hover:bg-red-700 text-white px-8 py-4 rounded-full font-semibold text-lg transition-all transform hover:scale-105 shadow-lg flex items-center justify-center mx-auto group"
+                        >
+                            Begin Journey
+                            <i data-lucide="arrow-right" class="ml-2 w-5 h-5 group-hover:translate-x-1 transition-transform"></i>
+                        </button>
+                    </div>
+                `;
+            } else if (state.step > 0 && state.step <= questions.length) {
+                const qIndex = state.step - 1;
+                const q = questions[qIndex];
+                
+                const progressBars = questions.map((_, idx) => 
+                    `<div class="h-2 w-12 rounded-full transition-colors duration-500 ${idx + 1 <= state.step ? 'bg-red-500' : 'bg-red-100'}"></div>`
+                ).join('');
+
+                const optionsHtml = q.options.map((opt) => `
+                    <button
+                        onclick="handleAnswer('${q.id}', '${opt.value}')"
+                        class="w-full text-left p-4 rounded-xl border-2 border-transparent bg-white hover:border-red-300 hover:shadow-md transition-all group flex items-center gap-4 shadow-sm"
+                    >
+                        <div class="bg-red-50 text-red-500 p-3 rounded-lg group-hover:bg-red-100 group-hover:text-red-600 transition-colors">
+                            <i data-lucide="${opt.icon}" class="w-6 h-6"></i>
+                        </div>
+                        <span class="text-lg font-medium text-gray-700 group-hover:text-gray-900">
+                            ${opt.label}
+                        </span>
+                    </button>
+                `).join('');
+
+                html = `
+                    <div class="p-8 md:p-10 slide-in-right">
+                        <div class="flex gap-2 mb-8 justify-center">
+                            ${progressBars}
+                        </div>
+                        <div class="mb-8 text-center">
+                            <h2 class="text-2xl md:text-3xl font-bold text-gray-900 mb-2">${q.title}</h2>
+                            <p class="text-gray-500">${q.subtitle}</p>
+                        </div>
+                        <div class="space-y-4">
+                            ${optionsHtml}
+                        </div>
+                    </div>
+                `;
+            } else if (state.step === questions.length + 1 || state.loading) {
+                html = `
+                    <div class="p-16 text-center fade-in-zoom">
+                        <div class="relative w-24 h-24 mx-auto mb-6">
+                            <div class="absolute inset-0 border-4 border-red-200 rounded-full animate-ping opacity-75"></div>
+                            <div class="absolute inset-0 flex items-center justify-center bg-red-100 text-red-600 rounded-full">
+                                <i data-lucide="loader-2" class="w-10 h-10 animate-spin"></i>
+                            </div>
+                        </div>
+                        <h2 class="text-3xl font-bold text-gray-900 mb-3">Consulting the Scrolls...</h2>
+                        <p class="text-gray-600 max-w-sm mx-auto">
+                            Weaving your elements, virtues, and energy into the perfect characters.
+                        </p>
+                        ${state.error ? `
+                            <div class="mt-6 p-4 bg-red-50 text-red-600 rounded-lg">
+                                ${state.error}
+                                <button onclick="generateName()" class="mt-2 text-sm underline hover:text-red-800 block mx-auto">
+                                    Try Again
+                                </button>
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+            } else if (state.step === questions.length + 2 && state.result) {
+                const r = state.result;
+                html = `
+                    <div class="p-6 md:p-10 fade-in-zoom">
+                        <div class="text-center mb-8 relative">
+                            <button 
+                                onclick="reset()"
+                                class="absolute left-0 top-0 p-2 text-gray-400 hover:text-gray-700 transition-colors bg-gray-50 hover:bg-gray-100 rounded-full"
+                                title="Start Over"
+                            >
+                                <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+                            </button>
+                            <h2 class="text-sm font-bold uppercase tracking-widest text-red-500 mb-2 mt-2 md:mt-0">Your Chinese Name</h2>
+                            
+                            <div class="flex justify-center items-center gap-4 mt-6 mb-2 animate-float">
+                                <h1 class="text-7xl md:text-8xl font-serif text-gray-900 leading-none drop-shadow-sm" style="font-family: 'Noto Serif SC', 'STSong', 'SimSun', serif;">
+                                    ${r.characters}
+                                </h1>
+                            </div>
+                            <p class="text-2xl text-gray-500 font-medium tracking-wide">${r.pinyin}</p>
+
+                            <button 
+                                onclick="playAudio()"
+                                ${state.audioPlaying ? 'disabled' : ''}
+                                class="mt-6 inline-flex items-center gap-2 px-6 py-3 rounded-full font-medium transition-all ${state.audioPlaying ? 'bg-red-100 text-red-400 cursor-not-allowed' : 'bg-red-50 text-red-600 hover:bg-red-100 hover:shadow-sm active:scale-95'}"
+                            >
+                                <i data-lucide="${state.audioPlaying ? 'loader-2' : 'volume-2'}" class="w-5 h-5 ${state.audioPlaying ? 'animate-spin' : ''}"></i>
+                                ${state.audioPlaying ? 'Playing...' : 'Listen to Pronunciation'}
+                            </button>
+                        </div>
+
+                        <div class="space-y-4 text-left overflow-hidden pt-2">
+                            <div class="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm flex flex-col md:flex-row gap-4 items-start stagger-1">
+                                <div class="w-12 h-12 rounded-full bg-orange-50 text-orange-600 flex items-center justify-center flex-shrink-0 text-xl font-bold font-serif shadow-inner">
+                                    ${r.surname}
+                                </div>
+                                <div>
+                                    <h3 class="font-bold text-gray-900 mb-1">Surname (Last Name)</h3>
+                                    <p class="text-gray-600 text-sm leading-relaxed">${r.surnameMeaning}</p>
+                                </div>
+                            </div>
+
+                            <div class="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm flex flex-col md:flex-row gap-4 items-start stagger-2">
+                                <div class="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center flex-shrink-0 text-xl font-bold font-serif shadow-inner">
+                                    ${r.givenName}
+                                </div>
+                                <div>
+                                    <h3 class="font-bold text-gray-900 mb-1">Given Name</h3>
+                                    <p class="text-gray-600 text-sm leading-relaxed">${r.givenNameMeaning}</p>
+                                </div>
+                            </div>
+
+                            <div class="bg-gradient-to-r from-red-50 to-orange-50 p-5 rounded-2xl border border-red-100 shadow-sm stagger-3 relative overflow-hidden">
+                                <div class="absolute -right-4 -top-4 text-red-200 opacity-30 transform rotate-12">
+                                    <i data-lucide="sparkles" class="w-24 h-24"></i>
+                                </div>
+                                <h3 class="font-bold text-red-900 mb-2 flex items-center gap-2 relative z-10">
+                                    <i data-lucide="sparkles" class="w-4 h-4 text-red-600"></i>
+                                    Overall Meaning
+                                </h3>
+                                <p class="text-red-800 text-sm leading-relaxed italic relative z-10">
+                                    "${r.overallMeaning}"
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            container.innerHTML = html;
+            
+            // Re-initialize Lucide icons for newly injected HTML
+            lucide.createIcons();
+        }
+
+        // --- Initialization ---
+        window.onload = () => {
+            render();
+        };
+
+    </script>
+</body>
+</html>
